@@ -242,7 +242,20 @@ namespace DEM::compassring
 				running.clear();
 				if (auto* dh = RE::TESDataHandler::GetSingleton())
 				{
-					for (auto* q : dh->GetFormArray<RE::TESQuest>()) { if (q && q->IsRunning()) { running.push_back(q); } }
+					// 2026-11-22 (grueofdeath, Nexus): every running quest counted, so an untracked quest with a displayed
+					// objective on a follower (a follower framework's) took the pointer whenever the follower fell more than
+					// 3.7 m behind. bQuestPointerTrackedOnly (on by default) keeps to the quests the journal tracks, as the
+					// game's compass does.
+					const bool trackedOnly = settings::compass::questPointerTrackedOnly;
+					for (auto* q : dh->GetFormArray<RE::TESQuest>()) { if (q && q->IsRunning() && (!trackedOnly || q->IsActive())) { running.push_back(q); } }
+					static int lastCount = -1;
+					static bool lastMode = !trackedOnly;
+					if (static_cast<int>(running.size()) != lastCount || lastMode != trackedOnly)
+					{
+						logger::debug("quest pointer: {} quest(s) considered ({})", running.size(), trackedOnly ? "tracked only" : "every running quest");
+						lastCount = static_cast<int>(running.size());
+						lastMode = trackedOnly;
+					}
 				}
 			}
 			for (auto* quest : running)

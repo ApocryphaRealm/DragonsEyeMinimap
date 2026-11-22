@@ -200,6 +200,7 @@ namespace settings
 	{
 		inline bool compassRing = true;        // bCompassRing:Compass
 		inline bool questPointer = true;       // bQuestPointer:Compass
+		inline bool questPointerTrackedOnly = true; // bQuestPointerTrackedOnly:Compass - only the quests the journal tracks (as the game's compass); 0 = every running quest
 		inline bool metricUnits = false;       // bMetricUnits:Compass - feet by default, like the vanilla compass
 		// 1.9.0: how the compass looks while the map is hidden. 0 = Nordic (the Blender-rendered art in
 		// Interface/DragonsEyeMinimap/compass.swf: a turning rose and a separate quest needle), 1 = Simple (the drawn ring).

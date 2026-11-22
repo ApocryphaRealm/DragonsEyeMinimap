@@ -939,6 +939,8 @@ namespace UI
 
 			ImGuiMCP::Toggle(strings::TR("DEM_QuestPointer", "Quest pointer"), &compass::questPointer);
 			HelpMarker(strings::TR("DEM_HelpQuestPointer", "The vanilla-style quest marker with the distance readout, riding the ring or the visible map. Off = never drawn."));
+			ImGuiMCP::Toggle(strings::TR("DEM_QuestPointerTracked", "Tracked quests only"), &compass::questPointerTrackedOnly);
+			HelpMarker(strings::TR("DEM_HelpQuestPointerTracked", "On: the pointer follows only the quests you track in the journal, as the game's compass does. Off: it follows the nearest objective of every running quest, including quests you are not tracking."));
 
 			ImGuiMCP::Toggle(strings::TR("DEM_MetricUnits", "Metric units"), &compass::metricUnits);
 			HelpMarker(strings::TR("DEM_HelpMetricUnits", "Distance readout in metres instead of feet."));

@@ -631,6 +631,7 @@ namespace settings
 				followPlayerCameraRotation = Read<bool>(c, "bFollowPlayerCameraRotation:Controls", followPlayerCameraRotation);
 				compass::compassRing = Read<bool>(c, "bCompassRing:Compass", compass::compassRing);
 				compass::questPointer = Read<bool>(c, "bQuestPointer:Compass", compass::questPointer);
+				compass::questPointerTrackedOnly = Read<bool>(c, "bQuestPointerTrackedOnly:Compass", compass::questPointerTrackedOnly);
 				compass::metricUnits = Read<bool>(c, "bMetricUnits:Compass", compass::metricUnits);
 				compass::compassStyle = Read<std::uint32_t>(c, "uCompassStyle:Compass", compass::compassStyle);
 				if (compass::compassStyle > 1) { logger::warn("uCompassStyle={} is not 0 or 1; using 0 (Nordic)", compass::compassStyle); compass::compassStyle = 0; }
@@ -723,6 +724,7 @@ namespace settings
 			using namespace compass;
 			add("bCompassRing:Compass", compassRing);
 			add("bQuestPointer:Compass", questPointer);
+			add("bQuestPointerTrackedOnly:Compass", questPointerTrackedOnly);
 			add("bMetricUnits:Compass", metricUnits);
 			add("uCompassStyle:Compass", compassStyle);
 			add("fRingGap:Compass", ringGap);
@@ -850,6 +852,7 @@ namespace settings
 
 		ok &= WriteBool(kCompassSection, "bCompassRing", compass::compassRing);
 		ok &= WriteBool(kCompassSection, "bQuestPointer", compass::questPointer);
+		ok &= WriteBool(kCompassSection, "bQuestPointerTrackedOnly", compass::questPointerTrackedOnly);
 		ok &= WriteBool(kCompassSection, "bMetricUnits", compass::metricUnits);
 		ok &= WriteUInt(kCompassSection, "uCompassStyle", compass::compassStyle);
 
@@ -980,6 +983,7 @@ namespace settings
 		mix(controls::followPlayerCameraRotation);
 		mix(compass::compassRing);
 		mix(compass::questPointer);
+		mix(compass::questPointerTrackedOnly);
 		mix(compass::metricUnits);
 		mix(compass::compassStyle);
 		mix(rendering::skipWhileWorldSettles);
