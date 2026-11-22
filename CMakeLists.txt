@@ -12,7 +12,7 @@ project(
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF) # 2026-11-22: gate dll-built-without-ltcg - /GL + /LTCG output from MSVC 14.52 is flagged by the Bitdefender engine family; Nexus quarantined Simple Dodge 1.2.0 and Knock 1.3.2
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_DEBUG OFF)
 
 configure_file(
