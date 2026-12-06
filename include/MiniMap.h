@@ -312,6 +312,17 @@ namespace DEM
 		static inline std::atomic<bool> itemMarkersEnabled{ true };
 
 	private:
+		// 1.9.1: Map.Display.CreateMarkers tears down and re-attaches EVERY marker clip. It used to run every HUD frame
+		// (60-144 times a second); a player's crashes on 1.8.1 and 1.9.0 all died inside it. It now runs only when
+		// MarkerSetChanged() says the set the clips are built from differs from the last build; RefreshMarkers (positions,
+		// visibility) still runs every frame. forceMarkerRebuild_ is raised by anything that changes what a rebuild
+		// would produce without changing MarkerData (a re-resolved IconDisplay, a completed ExtraIconTypes list).
+		bool MarkerSetChanged();
+		std::uint64_t markerSetSignature_ = 0;
+		bool forceMarkerRebuild_ = true;
+		std::atomic<std::uint64_t> markerCreates_{ 0 };
+		std::atomic<std::uint64_t> markerCreateSkips_{ 0 };
+
 		std::uint32_t extraIconTypesRecheck_ = 0;
 		std::atomic<std::uint64_t> tintCalls_{ 0 };
 		std::atomic<std::uint64_t> tintMicros_{ 0 };

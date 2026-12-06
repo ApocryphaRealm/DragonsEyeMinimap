@@ -136,6 +136,7 @@ namespace DEM
 			localMap_->root.Invoke("InitMap");
 			localMap_->root.Invoke("SetShape", std::array<RE::GFxValue, 1>{ static_cast<std::uint32_t>(shape) });
 
+			forceMarkerRebuild_ = true;	 // a new movie: build its marker clips at the first chance
 			if (!localMap_->root.GetMember("IconDisplay", &localMap_->iconDisplay) || !localMap_->iconDisplay.IsObject())
 			{
 				logger::debug("InitLocalMap: IconDisplay not reachable yet; Advance will keep retrying (see EnsureIconDisplay)");
@@ -254,6 +255,9 @@ namespace DEM
 			return false;
 		}
 
+		// A (re-)resolved IconDisplay may be a new Display object: its marker clips are not ours to reuse.
+		forceMarkerRebuild_ = true;
+
 		if (!resolvedOnce)
 		{
 			logger::info("IconDisplay resolved; minimap markers are available");
@@ -318,7 +322,88 @@ namespace DEM
 			types.PushBack(RE::GFxValue{ kSharedSymbol });
 		}
 
+		forceMarkerRebuild_ = true;	 // item markers built before the list was complete attached nothing
 		logger::info("Map.MapMarker.ExtraIconTypes completed from {} to {} symbols - the item markers Local Map Item Markers contributes now draw on the minimap", before, n);
+	}
+
+	bool Minimap::MarkerSetChanged()
+	{
+		// What Map.Display.CreateMarkers builds from: per marker the icon type and the undiscovered flag (the name
+		// column is not read by it), the add-on icon numbers in ExtraMarkerData, and whether item markers are on.
+		// Same set -> same symbol at every index, so the clips already attached are what a rebuild would make;
+		// RefreshMarkers then places them. Runs from Advance() every frame: no unconditional logging here.
+		auto& icon = localMap_->iconDisplay;
+
+		RE::GFxValue markerData;
+		if (!icon.GetMember("MarkerData", &markerData) || !markerData.IsArray())
+		{
+			static bool warnedNoData = false;
+			if (!warnedNoData)
+			{
+				warnedNoData = true;
+				logger::warn("MarkerSetChanged: IconDisplay.MarkerData is not an array; rebuilding the markers every frame as before");
+			}
+			return true;  // safe default: the pre-1.9.1 behaviour
+		}
+
+		const std::uint32_t dataLen = markerData.GetArraySize();
+		const std::uint32_t count = dataLen / 3;
+
+		std::uint64_t h = 1469598103934665603ull;  // FNV-1a
+		auto mix = [&h](std::uint64_t a_v) {
+			for (int b = 0; b < 8; ++b)
+			{
+				h ^= (a_v >> (b * 8)) & 0xFF;
+				h *= 1099511628211ull;
+			}
+		};
+
+		mix(count);
+		mix(itemMarkersEnabled.load(std::memory_order_relaxed) ? 1 : 0);
+		for (std::uint32_t i = 0; i < count; ++i)
+		{
+			RE::GFxValue type, undiscovered;
+			markerData.GetElement(i * 3 + 1, &type);
+			markerData.GetElement(i * 3 + 2, &undiscovered);
+			mix(type.IsNumber() ? static_cast<std::uint64_t>(type.GetNumber()) : 0xFFFFull);
+			mix(undiscovered.IsBool() ? (undiscovered.GetBool() ? 1 : 0) : (undiscovered.IsNumber() ? static_cast<std::uint64_t>(undiscovered.GetNumber() != 0.0) : 2));
+		}
+
+		RE::GFxValue extra;
+		if (icon.GetMember("ExtraMarkerData", &extra) && extra.IsArray())
+		{
+			const std::uint32_t n = extra.GetArraySize();
+			mix(n);
+			for (std::uint32_t i = 0; i < n; ++i)
+			{
+				RE::GFxValue v;
+				extra.GetElement(i, &v);
+				mix(v.IsNumber() ? static_cast<std::uint64_t>(v.GetNumber()) : 0xFFFFull);
+			}
+		}
+
+		// The clips the movie holds now: a fresh Display (a reloaded HUD movie) has an empty list, so a count that no
+		// longer matches the data rebuilds even when the signature happens to match.
+		RE::GFxValue markers;
+		const std::uint32_t held = icon.GetMember("markers", &markers) && markers.IsArray() ? markers.GetArraySize() : static_cast<std::uint32_t>(-1);
+
+		const char* reason = nullptr;
+		if (forceMarkerRebuild_) { reason = "forced (IconDisplay or icon list changed)"; }
+		else if (h != markerSetSignature_) { reason = "marker set changed"; }
+		else if (held != count) { reason = "the movie's marker list does not match the data"; }
+
+		if (!reason)
+		{
+			return false;
+		}
+
+		logger::debug("MarkerSetChanged: rebuilding {} marker clip(s) - {} (movie held {}; builds so far {}, frames skipped {})",
+			count, reason, static_cast<std::int64_t>(held == static_cast<std::uint32_t>(-1) ? -1 : held),
+			markerCreates_.load(std::memory_order_relaxed), markerCreateSkips_.load(std::memory_order_relaxed));
+
+		forceMarkerRebuild_ = false;
+		markerSetSignature_ = h;
+		return true;
 	}
 
 	void Minimap::TintExtraMarkers()
@@ -464,12 +549,13 @@ namespace DEM
 			}
 		}
 
-		char buf[640];
+		char buf[768];
 		std::snprintf(buf, sizeof(buf),
-					  R"({"ok":true,"op":"markers","extraIconTypes":%d,"extraMarkerData":%d,"addOnEntries":%d,"markerData":%d,"markers":%d,"itemMarkersEnabled":%s,"hasPostCreateMarkers":%s,"tintCalls":%llu,"tintMicrosTotal":%llu})",
+					  R"({"ok":true,"op":"markers","extraIconTypes":%d,"extraMarkerData":%d,"addOnEntries":%d,"markerData":%d,"markers":%d,"itemMarkersEnabled":%s,"hasPostCreateMarkers":%s,"tintCalls":%llu,"tintMicrosTotal":%llu,"markerBuilds":%llu,"markerBuildSkips":%llu})",
 					  typesLen, arrLen("ExtraMarkerData"), addOn, arrLen("MarkerData"), arrLen("markers"),
 					  itemMarkersEnabled.load() ? "true" : "false", icon.HasMember("PostCreateMarkers") ? "true" : "false",
-					  static_cast<unsigned long long>(tintCalls_.load()), static_cast<unsigned long long>(tintMicros_.load()));
+					  static_cast<unsigned long long>(tintCalls_.load()), static_cast<unsigned long long>(tintMicros_.load()),
+					  static_cast<unsigned long long>(markerCreates_.load()), static_cast<unsigned long long>(markerCreateSkips_.load()));
 		return buf;
 	}
 
@@ -1729,9 +1815,35 @@ namespace DEM
 					if (EnsureIconDisplay())
 					{
 						EnsureExtraIconTypes();
-						localMap_->iconDisplay.Invoke("CreateMarkers");
-						s_markersCreated = true;
-						TintExtraMarkers();
+
+						// 1.9.1 (Knight574789, Nexus, 1.8.1 and 1.9.0 CTDs inside this call): build the marker
+						// clips only when the set they are built from changed, not every frame. See MarkerSetChanged().
+						if (MarkerSetChanged())
+						{
+							// Not gated on HasMember: whether GFx's HasMember sees a class-prototype method has never
+							// been observed in this movie, and a false "no" would remove every marker. Invoke itself
+							// returns false when the method cannot be called - that is the answer the object gives.
+							if (localMap_->iconDisplay.Invoke("CreateMarkers"))
+							{
+								markerCreates_.fetch_add(1, std::memory_order_relaxed);
+								s_markersCreated = true;
+								TintExtraMarkers();
+							}
+							else
+							{
+								static bool warnedNoCreate = false;
+								if (!warnedNoCreate)
+								{
+									warnedNoCreate = true;
+									logger::warn("Advance: IconDisplay.CreateMarkers could not be called - the Minimap.swf in use may not be this version's; minimap markers will not be drawn");
+								}
+								forceMarkerRebuild_ = true;	 // try again next frame rather than believe a build that never ran
+							}
+						}
+						else
+						{
+							markerCreateSkips_.fetch_add(1, std::memory_order_relaxed);
+						}
 					}
 
 					localMap->RefreshMarkers();

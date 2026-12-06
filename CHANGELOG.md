@@ -21,6 +21,11 @@ Written as changes happen, not reconstructed afterwards (rule 61). Each version 
 >   through `rules-version.ps1 -Action bump`, both of which take their arithmetic from that same
 >   tool. A number typed by hand is wrong until the tool agrees.
 
+## 1.9.1 - 2026-12-05 - untested
+
+### Fixed
+- **A crash to desktop while the minimap updates its markers** (reported on Nexus, Skyrim SE 1.5.97, on 1.8.1 and again on 1.9.0 - every crash inside the minimap movie's CreateMarkers, called from the HUD's advance). The minimap rebuilt its whole marker layer every frame - removing every marker clip and attaching each one again from the symbol library, 60 to 144 times a second - where the game's own map builds its markers once and only moves them each frame. It now rebuilds only when the set of markers changes (how many there are, their icon types, undiscovered flags, the add-on item marker types, item markers switched on or off, or a new minimap movie); positions and visibility still update every frame. Walking past markers rebuilds a few times a second at most instead of every frame. If the movie cannot run CreateMarkers, the log says so once and the minimap keeps trying. The rebuild reason is logged at debug, and the DevBench markers probe reports markerBuilds and markerBuildSkips. 1.9.0's changes (the compass) did not touch this code: the call was the same in 1.8.1.
+
 ## 1.9.0 - 2026-11-06 - untested
 
 1.8.2 (untested, never posted) is withdrawn; its two fixes are carried here, since this release adds a feature (minor).
